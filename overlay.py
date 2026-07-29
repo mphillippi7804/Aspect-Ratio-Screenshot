@@ -11,7 +11,7 @@ This module handles the core functionality of the screenshot tool:
 
 import sys
 import os
-from PyQt6.QtWidgets import (QWidget, QApplication, QFrame, QHBoxLayout, QVBoxLayout, 
+from PyQt6.QtWidgets import (QWidget, QApplication, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout,
                              QPushButton, QFileDialog, QComboBox, QLineEdit, QLabel)
 from PyQt6.QtCore import Qt, QRect, QPoint
 from PyQt6.QtGui import QPainter, QColor, QPen, QCursor, QIntValidator
@@ -34,59 +34,112 @@ class FloatingToolbar(QFrame):
         super().__init__(parent)
         self.setStyleSheet("""
             QFrame { background-color: #2b2b2b; border-radius: 6px; }
-            QPushButton { color: white; font-weight: bold; background-color: #444; border: none; padding: 6px 12px; border-radius: 4px; margin: 0 2px; }
-            QPushButton:hover { background-color: #666; }
+            QPushButton { color: white; font-weight: bold; background-color: #444; border: 1px solid #444; border-radius: 4px; margin: 0 2px; }
+            QPushButton:hover { background-color: #666; border: 1px solid #666; }
+            QPushButton:disabled { color: #777; background-color: #333; border: 1px solid #333; }
+            QPushButton#CaptureBtn { background-color: #0078D7; border: 1px solid #0078D7; font-size: 14px; border-radius: 6px; margin-left: 4px; }
+            QPushButton#CaptureBtn:hover { background-color: #005A9E; border: 1px solid #005A9E; }
             QLabel { color: white; font-weight: bold; }
-            QLineEdit { background-color: #444; color: white; border: 1px solid #555; border-radius: 4px; padding: 4px; font-weight: bold; }
-            QComboBox { background-color: #444; color: white; border: 1px solid #555; border-radius: 4px; padding: 4px; font-weight: bold; }
+            QLineEdit { background-color: #444; color: white; border: 1px solid #555; border-radius: 4px; padding: 0px 4px; font-weight: bold; }
         """)
         
-        main_layout = QVBoxLayout()
-        main_layout.setContentsMargins(8, 8, 8, 8)
+        main_hbox = QHBoxLayout()
+        main_hbox.setContentsMargins(8, 8, 8, 8)
         
-        # Row 1: Ratio Controls
-        row1 = QHBoxLayout()
+        grid = QGridLayout()
+        grid.setSpacing(4)
+        
+        from PyQt6.QtWidgets import QSizePolicy
+        
+        # Row 0: Ratio Controls
+        self.lbl_h = QLabel("↔ H")
         self.ratio_x_input = QLineEdit()
-        self.ratio_x_input.setFixedWidth(40)
         self.ratio_x_input.setValidator(QIntValidator(1, 9999))
+        self.ratio_x_input.setFixedWidth(35)
+        self.ratio_x_input.setFixedHeight(24)
         
+        self.lbl_v = QLabel("↕ V")
         self.ratio_y_input = QLineEdit()
-        self.ratio_y_input.setFixedWidth(40)
         self.ratio_y_input.setValidator(QIntValidator(1, 9999))
+        self.ratio_y_input.setFixedWidth(35)
+        self.ratio_y_input.setFixedHeight(24)
         
+        self.btn_swap = QPushButton("🔁 Swap")
+        self.btn_swap.setFixedWidth(80)
+        self.btn_swap.setFixedHeight(24)
+        
+        from PyQt6.QtGui import QPalette, QColor
+        from PyQt6.QtWidgets import QStyleFactory
         self.combo_saved = QComboBox()
-        self.btn_remove_ratio = QPushButton("❌")
+        self.combo_saved.setStyle(QStyleFactory.create("Fusion"))
+        pal = self.combo_saved.palette()
+        pal.setColor(QPalette.ColorRole.Button, QColor("#444444"))
+        pal.setColor(QPalette.ColorRole.ButtonText, QColor("#ffffff"))
+        pal.setColor(QPalette.ColorRole.Window, QColor("#444444"))
+        pal.setColor(QPalette.ColorRole.WindowText, QColor("#ffffff"))
+        pal.setColor(QPalette.ColorRole.Base, QColor("#444444"))
+        pal.setColor(QPalette.ColorRole.Text, QColor("#ffffff"))
+        self.combo_saved.setPalette(pal)
+        self.combo_saved.setFixedWidth(90)
+        self.combo_saved.setFixedHeight(24)
         
-        row1.addWidget(self.ratio_x_input)
-        row1.addWidget(QLabel(":"))
-        row1.addWidget(self.ratio_y_input)
-        row1.addWidget(self.combo_saved)
-        row1.addWidget(self.btn_remove_ratio)
+        self.btn_remove_ratio = QPushButton("❌ Remove")
+        self.btn_remove_ratio.setFixedWidth(100)
+        self.btn_remove_ratio.setFixedHeight(24)
         
-        # Row 2: Toggles
-        row2 = QHBoxLayout()
+        grid.addWidget(self.lbl_h, 0, 0)
+        grid.addWidget(self.ratio_x_input, 0, 1)
+        grid.addWidget(self.lbl_v, 0, 2)
+        grid.addWidget(self.ratio_y_input, 0, 3)
+        grid.addWidget(self.btn_swap, 0, 4)
+        grid.addWidget(self.combo_saved, 0, 5)
+        grid.addWidget(self.btn_remove_ratio, 0, 6)
+        
+        # Row 1: Toggles & Settings
         self.btn_lock = QPushButton()
-        self.btn_mode = QPushButton()
+        self.btn_lock.setFixedHeight(24)
+        self.btn_lock.setFixedWidth(145)
+        
         self.btn_snap = QPushButton()
+        self.btn_snap.setFixedHeight(24)
+        self.btn_snap.setFixedWidth(80)
         
-        row2.addWidget(self.btn_lock)
-        row2.addWidget(self.btn_mode)
-        row2.addWidget(self.btn_snap)
+        self.btn_mode = QPushButton()
+        self.btn_mode.setFixedHeight(24)
+        self.btn_mode.setFixedWidth(90)
         
-        main_layout.addLayout(row1)
-        main_layout.addLayout(row2)
-        self.setLayout(main_layout)
+        self.btn_settings = QPushButton("⚙️ Settings")
+        self.btn_settings.setFixedHeight(24)
+        self.btn_settings.setFixedWidth(100)
+        
+        grid.addWidget(self.btn_lock, 1, 0, 1, 4)
+        grid.addWidget(self.btn_snap, 1, 4)
+        grid.addWidget(self.btn_mode, 1, 5)
+        grid.addWidget(self.btn_settings, 1, 6)
+        
+        # Capture Button
+        self.btn_capture = QPushButton("Take Screenshot\n(Enter)")
+        self.btn_capture.setObjectName("CaptureBtn")
+        self.btn_capture.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding)
+        self.btn_capture.setFixedWidth(140)
+        
+        main_hbox.addLayout(grid)
+        main_hbox.addWidget(self.btn_capture)
+        
+        self.setLayout(main_hbox)
 
 class Overlay(QWidget):
-    def __init__(self, current_config, full_pixmap, virtual_rect, on_capture=None, on_cancel=None):
+    def __init__(self, current_config, full_pixmap, virtual_rect, on_capture=None, on_cancel=None, on_open_settings=None):
         super().__init__()
         self.current_config = current_config
         self.full_pixmap = full_pixmap
         self.on_capture = on_capture
         self.on_cancel = on_cancel
+        self.on_open_settings = on_open_settings
         
         self.setWindowFlags(Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool)
         self.setGeometry(virtual_rect)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.CrossCursor)
@@ -126,6 +179,7 @@ class Overlay(QWidget):
         
         # Toolbar Init
         self.toolbar = FloatingToolbar(self)
+        self.toolbar.setCursor(Qt.CursorShape.ArrowCursor)
         self.toolbar.combo_saved.addItems(self.saved_ratios)
         
         rx = self.current_config.get("ratio_x", 16)
@@ -140,13 +194,26 @@ class Overlay(QWidget):
         self.toolbar.ratio_y_input.textChanged.connect(self.on_ratio_input_changed)
         self.toolbar.combo_saved.currentTextChanged.connect(self.on_combo_changed)
         self.toolbar.btn_remove_ratio.clicked.connect(self.remove_saved_ratio)
+        self.toolbar.btn_swap.clicked.connect(self.swap_ratio)
         
         self.toolbar.btn_lock.clicked.connect(self.toggle_lock)
         self.toolbar.btn_mode.clicked.connect(self.toggle_mode)
         self.toolbar.btn_snap.clicked.connect(self.toggle_snap)
         
+        # New buttons
+        self.toolbar.btn_capture.clicked.connect(self.execute_capture)
+        self.toolbar.btn_settings.clicked.connect(self.open_settings)
+        
         self.update_toolbar_ui()
         self.position_toolbar()
+
+    def swap_ratio(self):
+        tx = self.toolbar.ratio_x_input.text()
+        ty = self.toolbar.ratio_y_input.text()
+        if tx and ty:
+            self.toolbar.ratio_x_input.setText(ty)
+            self.toolbar.ratio_y_input.setText(tx)
+            # The textChanged signals will automatically trigger on_ratio_input_changed
 
     def on_ratio_input_changed(self):
         tx = self.toolbar.ratio_x_input.text()
@@ -204,6 +271,53 @@ class Overlay(QWidget):
             
             self.on_ratio_input_changed()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(100, self.grabKeyboard)
+
+    def execute_capture(self):
+        if not self.selection.isEmpty() and self.selection.width() > 10 and self.selection.height() > 10:
+            tx = self.toolbar.ratio_x_input.text()
+            ty = self.toolbar.ratio_y_input.text()
+            try:
+                rx = int(tx)
+                ry = int(ty)
+                if rx > 0 and ry > 0:
+                    self.save_new_ratio(rx, ry)
+            except ValueError:
+                pass
+                
+            intersected = self.selection.intersected(self.rect())
+            cropped = self.full_pixmap.copy(intersected)
+            
+            if self.save_mode:
+                file_path, _ = QFileDialog.getSaveFileName(self, "Save Screenshot", "", "PNG Image (*.png);;JPEG Image (*.jpg)")
+                if file_path:
+                    cropped.save(file_path)
+            else:
+                QApplication.clipboard().setPixmap(cropped)
+            
+            self.current_config["last_x"] = self.selection.x()
+            self.current_config["last_y"] = self.selection.y()
+            self.current_config["last_width"] = self.selection.width()
+            self.current_config["last_height"] = self.selection.height()
+            self.current_config["ratio_locked"] = self.ratio_locked
+            self.current_config["custom_ratio"] = self.custom_ratio
+            self.current_config["save_mode"] = self.save_mode
+            self.current_config["snapping_enabled"] = self.snapping_enabled
+            self.current_config["saved_ratios"] = self.saved_ratios
+            config.save_config(self.current_config)
+            
+            if self.on_capture:
+                self.on_capture()
+            self.close()
+
+    def open_settings(self):
+        if self.on_open_settings:
+            self.on_open_settings()
+        self.close()
+
     def remove_saved_ratio(self):
         text = self.toolbar.combo_saved.currentText()
         if text and text in self.saved_ratios:
@@ -234,7 +348,20 @@ class Overlay(QWidget):
         self.update_toolbar_ui()
 
     def update_toolbar_ui(self):
-        self.toolbar.btn_lock.setText("🔒 Lock Ratio" if self.ratio_locked else "🔓 Unlock Ratio")
+        if self.ratio_locked:
+            self.toolbar.btn_lock.setText("🔒 Ratio: Locked")
+            self.toolbar.btn_lock.setStyleSheet("QPushButton { color: white; font-weight: bold; background-color: #d9534f; border: none; padding: 6px 12px; border-radius: 4px; } QPushButton:hover { background-color: #c9302c; }")
+            self.toolbar.ratio_x_input.setEnabled(True)
+            self.toolbar.ratio_y_input.setEnabled(True)
+            self.toolbar.combo_saved.setEnabled(True)
+            self.toolbar.btn_swap.setEnabled(True)
+        else:
+            self.toolbar.btn_lock.setText("🔓 Ratio: Unlocked")
+            self.toolbar.btn_lock.setStyleSheet("QPushButton { color: white; font-weight: bold; background-color: #444; border: none; padding: 6px 12px; border-radius: 4px; } QPushButton:hover { background-color: #666; }")
+            self.toolbar.ratio_x_input.setEnabled(False)
+            self.toolbar.ratio_y_input.setEnabled(False)
+            self.toolbar.combo_saved.setEnabled(False)
+            self.toolbar.btn_swap.setEnabled(False)
         self.toolbar.btn_mode.setText("💾 Save File" if self.save_mode else "📋 Clipboard")
         self.toolbar.btn_snap.setText("🧲 Snap: ON" if self.snapping_enabled else "🧲 Snap: OFF")
 
@@ -553,44 +680,14 @@ class Overlay(QWidget):
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Enter or event.key() == Qt.Key.Key_Return:
-            if not self.selection.isEmpty() and self.selection.width() > 10 and self.selection.height() > 10:
-                
-                # Try to save ratio if valid
-                tx = self.toolbar.ratio_x_input.text()
-                ty = self.toolbar.ratio_y_input.text()
-                try:
-                    rx = int(tx)
-                    ry = int(ty)
-                    if rx > 0 and ry > 0:
-                        self.save_new_ratio(rx, ry)
-                except ValueError:
-                    pass
-                    
-                intersected = self.selection.intersected(self.rect())
-                cropped = self.full_pixmap.copy(intersected)
-                
-                if self.save_mode:
-                    file_path, _ = QFileDialog.getSaveFileName(self, "Save Screenshot", "", "PNG Image (*.png);;JPEG Image (*.jpg)")
-                    if file_path:
-                        cropped.save(file_path)
-                else:
-                    QApplication.clipboard().setPixmap(cropped)
-                
-                self.current_config["last_x"] = self.selection.x()
-                self.current_config["last_y"] = self.selection.y()
-                self.current_config["last_width"] = self.selection.width()
-                self.current_config["last_height"] = self.selection.height()
-                self.current_config["ratio_locked"] = self.ratio_locked
-                self.current_config["custom_ratio"] = self.custom_ratio
-                self.current_config["save_mode"] = self.save_mode
-                self.current_config["snapping_enabled"] = self.snapping_enabled
-                self.current_config["saved_ratios"] = self.saved_ratios
-                config.save_config(self.current_config)
-                
-                if self.on_capture:
-                    self.on_capture()
-                self.close()
+            self.execute_capture()
         elif event.key() == Qt.Key.Key_Escape:
             if self.on_cancel:
                 self.on_cancel()
             self.close()
+
+    def closeEvent(self, event):
+        self.releaseKeyboard()
+        if self.on_cancel:
+            self.on_cancel()
+        super().closeEvent(event)

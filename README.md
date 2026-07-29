@@ -1,55 +1,62 @@
 # Aspect Ratio Screenshot
 
-A powerful, multi-monitor screenshot utility for Windows that allows you to easily capture regions of your screen with locked aspect ratios (e.g., 16:9, 4:3, 1:1, or any custom ratio). 
-
-Unlike standard snipping tools, this app lets you mathematically lock the proportions of your selection box, making it perfect for capturing images for social media, presentations, or any format with strict ratio requirements.
+A lightweight, background-running Windows utility that allows you to take precise, locked aspect ratio screenshots. Perfect for cropping images to exact dimensions (like 16:9 for YouTube, 1:1 for Instagram, etc.) without requiring a heavy photo editor.
 
 ## Features
-- **Perfect Aspect Ratio Locking:** Select a region on your screen and the tool automatically enforces your chosen aspect ratio.
-- **Dynamic Floating Toolbar:** Control everything directly from the overlay. Type in custom ratios (like 21:9) and watch the selection box resize in real-time.
-- **Smart Edge Snapping:** Automatically snaps your selection box to monitor edges. Seamlessly handles complex multi-monitor setups with different resolutions and alignments.
-- **Clipboard or File Save:** Copy your screenshot directly to the clipboard for instant pasting, or save it as a PNG/JPG.
-- **Auto-Save Custom Ratios:** Any custom ratio you capture is permanently saved to a convenient dropdown menu.
-- **Portable & Lightweight:** Can run as a standalone `.exe` without requiring an installation or admin privileges.
-- **System Tray Integration:** Runs quietly in the background. Access settings, version info, or exit via the system tray.
 
-## Requirements
-- Windows 10/11
-- Python 3.x (if running from source)
-- Dependencies: `PyQt6`, `pynput`
+- **Global Hotkey (PrintScreen)**: Runs silently in the system tray and instantly activates on `PrintScreen`.
+- **Locked Aspect Ratio**: Drag a selection box that is mathematically locked to your desired ratio (e.g. 16:9, 4:3).
+- **Freeform Mode**: Unlock the ratio to capture freeform snips.
+- **Magnetic Snapping**: Automatically snaps your selection box to the edges of your monitors for perfect full-screen or half-screen captures.
+- **Quick Save**: Copies directly to your clipboard, or toggles to save directly to a `.png` file.
+- **Customizable**: Save custom aspect ratios, set it to run on Windows boot, and more via a built-in settings UI.
 
-## Running from Source
-1. Clone the repository.
-2. Install the requirements:
-   ```cmd
-   pip install PyQt6 pynput
-   ```
-3. Run the application:
-   ```cmd
-   python main.py
-   ```
+## Installation
 
-## Building the Executable (Portable)
-You can compile the application into a single, standalone `.exe` file that can be distributed to anyone without them needing to install Python.
-```cmd
-pip install pyinstaller
-python -m PyInstaller --noconsole --onefile --windowed --name "AspectRatioScreenshot" main.py
+You can download the pre-compiled `.exe` file from the [Releases](#) page.
+1. Download `AspectRatioScreenshot.exe`
+2. Run it! (It will appear as a camera icon in your System Tray in the bottom right of your screen)
+3. Press `PrintScreen` to activate.
+
+## Development & Compilation
+
+If you wish to modify the code or compile it yourself, you need Python 3.
+
+### Dependencies
+
+```powershell
+pip install PyQt6 pynput pyinstaller
 ```
+
+### File Structure
+
+- `main.py`: The entry point. Handles the background system tray icon, global keyboard hooks (`pynput`), and screen capturing logic.
+- `overlay.py`: The core UI. Handles drawing the dark screen overlay, the crop selection rectangle, mouse drag-and-resize mathematics, and the floating toolbar.
+- `settings.py`: The settings window UI for configuring auto-start, editing saved ratios, and viewing hotkeys.
+- `config.py`: A utility module for safely reading and saving user preferences to `%APPDATA%`.
+
+### Building the Executable
+
+To compile this project into a single `.exe` file that doesn't require a console window, run:
+
+```powershell
+python -m PyInstaller --noconsole --onefile --windowed --name "AspectRatioScreenshot" main.py -y
+```
+
 The compiled program will be located in the `dist/` folder.
 
-## Usage
-1. Run the application. An icon will appear in your system tray.
-2. Press `PrintScreen` (or your configured shortcut) to activate the overlay.
-3. Click and drag to select an area. 
-4. Drag the corners or edges to resize your selection. The aspect ratio is mathematically locked.
-5. Use the floating toolbar to change ratios on the fly, or lock/unlock the ratio for freeform selection.
-6. Press `Enter` to capture, or `Esc` to cancel.
+## Usage & Hotkeys
 
-## Architecture
-- `main.py`: The entry point. Handles the system tray icon, global keyboard hooks (listening for PrintScreen), and launching the overlay.
-- `overlay.py`: The core UI and logic for the screen-dimming overlay, drawing the selection box, resizing geometry, handling multi-monitor math, and the floating toolbar.
-- `settings.py`: The UI for the Settings dialog (accessible via the tray icon).
-- `config.py`: Manages saving and loading user preferences (like saved ratios, last used position, etc.) to the local AppData folder.
+While the app is running in the background:
+- **`PrintScreen`**: Open the screenshot overlay.
+
+While the overlay is open:
+- **`Left Click & Drag`**: Draw a new selection box.
+- **`Drag Edges/Corners`**: Resize the existing box.
+- **`Drag Center`**: Move the box around the screen.
+- **`Enter`**: Take the screenshot (copies to clipboard or saves to file).
+- **`Escape`**: Cancel and close the overlay.
+- **`Settings Button`**: Open the configuration menu to adjust defaults.
 
 ## License
-MIT License
+Open Source. Feel free to fork, modify, and distribute.

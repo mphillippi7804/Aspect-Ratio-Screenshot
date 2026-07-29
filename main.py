@@ -20,6 +20,8 @@ from settings import SettingsDialog
 class Controller(QObject):
     show_overlay_signal = pyqtSignal()
     show_settings_signal = pyqtSignal()
+    capture_signal = pyqtSignal()
+    cancel_signal = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -29,6 +31,17 @@ class Controller(QObject):
 
         self.show_overlay_signal.connect(self.show_overlay)
         self.show_settings_signal.connect(self.show_settings)
+        self.capture_signal.connect(self.trigger_capture)
+        self.cancel_signal.connect(self.trigger_cancel)
+
+    def trigger_capture(self):
+        if self.overlay_window:
+            self.overlay_window.execute_capture()
+
+    def trigger_cancel(self):
+        w = self.overlay_window
+        if w:
+            w.close()
 
     def generate_tray_icon(self):
         pixmap = QPixmap(64, 64)
@@ -62,8 +75,11 @@ class Controller(QObject):
             painter.drawPixmap(offset, pix)
         painter.end()
         
-        self.overlay_window = Overlay(self.app_config, full_pixmap, virtual_rect, self.on_overlay_close, self.on_overlay_close)
+        self.overlay_window = Overlay(self.app_config, full_pixmap, virtual_rect, self.on_overlay_close, self.on_overlay_close, self.show_settings)
         self.overlay_window.show()
+        self.overlay_window.raise_()
+        self.overlay_window.activateWindow()
+        self.overlay_window.setFocus()
 
     def on_overlay_close(self):
         self.overlay_window = None
@@ -85,6 +101,12 @@ class Controller(QObject):
         self.settings_window = None
 
 def main():
+    import ctypes
+    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "AspectRatioScreenshot_SingleInstance")
+    if ctypes.windll.kernel32.GetLastError() == 183: # ERROR_ALREADY_EXISTS
+        print("Application is already running.")
+        sys.exit(0)
+        
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
@@ -115,10 +137,12 @@ def main():
         try:
             current_keys.add(key)
             if key == keyboard.Key.print_screen:
-                if keyboard.Key.shift in current_keys or keyboard.Key.shift_l in current_keys or keyboard.Key.shift_r in current_keys:
-                    controller.show_settings_signal.emit()
-                else:
-                    controller.show_overlay_signal.emit()
+                controller.show_overlay_signal.emit()
+            elif controller.overlay_window is not None:
+                if key == keyboard.Key.enter:
+                    controller.capture_signal.emit()
+                elif key == keyboard.Key.esc:
+                    controller.cancel_signal.emit()
         except Exception as e:
             pass
             

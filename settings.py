@@ -73,6 +73,8 @@ class SettingsDialog(QDialog):
         <h3>Toolbar Features</h3>
         <b>Lock/Unlock Ratio:</b> Toggle whether resizing freely scales the box or strictly locks the aspect ratio.<br>
         <b>Dropdown Menu:</b> Select saved aspect ratios, or type in new ones. The box dynamically resizes!<br>
+        <b>Auto-Save Ratio:</b> If you type a new custom ratio and press Enter to take a screenshot, it will be automatically saved to your dropdown menu forever.<br>
+        <b>Remove Ratio (❌):</b> Click the X button to delete the currently selected ratio from your saved list.<br>
         <b>Mode (Clipboard/Save):</b> Choose whether hitting Enter instantly copies to clipboard, or opens a 'Save As' window.<br>
         <b>Snapping:</b> When ON, moving or resizing the box near monitor edges will magnetically snap to them.<br><br>
         
