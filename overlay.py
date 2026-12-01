@@ -9,11 +9,11 @@ This module handles the core functionality of the screenshot tool:
 - Displaying the dynamic floating toolbar for ratio adjustments.
 """
 
-import sys
 import os
+from datetime import datetime
 from PyQt6.QtWidgets import (QWidget, QApplication, QFrame, QHBoxLayout, QVBoxLayout, QGridLayout,
-                             QPushButton, QFileDialog, QComboBox, QLineEdit, QLabel)
-from PyQt6.QtCore import Qt, QRect, QPoint
+                             QPushButton, QFileDialog, QComboBox, QLineEdit, QLabel, QMessageBox)
+from PyQt6.QtCore import Qt, QRect, QPoint, QTimer
 from PyQt6.QtGui import QPainter, QColor, QPen, QCursor, QIntValidator
 import config
 
@@ -52,16 +52,23 @@ class FloatingToolbar(QFrame):
         from PyQt6.QtWidgets import QSizePolicy
         
         # Row 0: Ratio Controls
+        # Size the ratio boxes from the actual (bold) font so 4 digits always fit,
+        # whatever the Windows display scaling or font.
+        from PyQt6.QtGui import QFontMetrics
+        bold = self.font()
+        bold.setBold(True)
+        digits_w = QFontMetrics(bold).horizontalAdvance("9999")
+        ratio_input_w = max(52, digits_w + 22)  # + padding (8), border (2), QLineEdit's inner margins
         self.lbl_h = QLabel("↔ H")
         self.ratio_x_input = QLineEdit()
         self.ratio_x_input.setValidator(QIntValidator(1, 9999))
-        self.ratio_x_input.setFixedWidth(35)
+        self.ratio_x_input.setFixedWidth(ratio_input_w)
         self.ratio_x_input.setFixedHeight(24)
         
         self.lbl_v = QLabel("↕ V")
         self.ratio_y_input = QLineEdit()
         self.ratio_y_input.setValidator(QIntValidator(1, 9999))
-        self.ratio_y_input.setFixedWidth(35)
+        self.ratio_y_input.setFixedWidth(ratio_input_w)
         self.ratio_y_input.setFixedHeight(24)
         
         self.btn_swap = QPushButton("🔁 Swap")
@@ -146,6 +153,8 @@ class Overlay(QWidget):
         
         self.start_point = QPoint()
         self.is_drawing = False
+        self._finished = False  # guards against double capture (Qt key event + global hotkey)
+        self.in_save_dialog = False
         
         last_x = self.current_config.get("last_x", -1)
         last_y = self.current_config.get("last_y", -1)
@@ -156,10 +165,13 @@ class Overlay(QWidget):
         self.custom_ratio = self.current_config.get("custom_ratio", 16/9)
         self.save_mode = self.current_config.get("save_mode", False)
         self.snapping_enabled = self.current_config.get("snapping_enabled", True)
-        self.saved_ratios = self.current_config.get("saved_ratios", ["16:9", "4:3", "1:1"])
+        self.saved_ratios = self.current_config.get("saved_ratios", [r for r, _ in config.COMMON_RATIOS])
         
-        if last_w > 0 and last_h > 0:
-            self.selection = QRect(last_x, last_y, last_w, last_h)
+        saved = QRect(last_x, last_y, last_w, last_h)
+        # Only reuse the last selection if it is still fully on the current desktop
+        # (monitors may have been unplugged or rearranged since last time).
+        if last_w > 0 and last_h > 0 and self.rect().contains(saved):
+            self.selection = saved
         else:
             ps = QApplication.primaryScreen().geometry()
             rx = self.current_config.get("ratio_x", 16)
@@ -168,8 +180,8 @@ class Overlay(QWidget):
             
             def_w = int(ps.width() * 0.5)
             def_h = int(def_w / ratio)
-            def_x = ps.x() + (ps.width() - def_w) // 2
-            def_y = ps.y() + (ps.height() - def_h) // 2
+            def_x = ps.x() - virtual_rect.x() + (ps.width() - def_w) // 2
+            def_y = ps.y() - virtual_rect.y() + (ps.height() - def_h) // 2
             
             self.selection = QRect(def_x, def_y, def_w, def_h)
             
@@ -181,6 +193,11 @@ class Overlay(QWidget):
         self.toolbar = FloatingToolbar(self)
         self.toolbar.setCursor(Qt.CursorShape.ArrowCursor)
         self.toolbar.combo_saved.addItems(self.saved_ratios)
+        self.toolbar.combo_saved.setMaxVisibleItems(20)  # show the whole list without scrolling
+        for i, r in enumerate(self.saved_ratios):
+            desc = config.COMMON_RATIO_DESCRIPTIONS.get(r)
+            if desc:
+                self.toolbar.combo_saved.setItemData(i, desc, Qt.ItemDataRole.ToolTipRole)
         
         rx = self.current_config.get("ratio_x", 16)
         ry = self.current_config.get("ratio_y", 9)
@@ -190,8 +207,14 @@ class Overlay(QWidget):
         if ratio_str in self.saved_ratios:
             self.toolbar.combo_saved.setCurrentText(ratio_str)
             
-        self.toolbar.ratio_x_input.textChanged.connect(self.on_ratio_input_changed)
-        self.toolbar.ratio_y_input.textChanged.connect(self.on_ratio_input_changed)
+        # Wait until typing pauses for 200 ms before resizing the selection, so typing
+        # "1920" doesn't resize the box for 1, 19 and 192 along the way.
+        self.ratio_debounce = QTimer(self)
+        self.ratio_debounce.setSingleShot(True)
+        self.ratio_debounce.setInterval(200)
+        self.ratio_debounce.timeout.connect(self.on_ratio_input_changed)
+        self.toolbar.ratio_x_input.textChanged.connect(self.ratio_debounce.start)
+        self.toolbar.ratio_y_input.textChanged.connect(self.ratio_debounce.start)
         self.toolbar.combo_saved.currentTextChanged.connect(self.on_combo_changed)
         self.toolbar.btn_remove_ratio.clicked.connect(self.remove_saved_ratio)
         self.toolbar.btn_swap.clicked.connect(self.swap_ratio)
@@ -213,7 +236,13 @@ class Overlay(QWidget):
         if tx and ty:
             self.toolbar.ratio_x_input.setText(ty)
             self.toolbar.ratio_y_input.setText(tx)
-            # The textChanged signals will automatically trigger on_ratio_input_changed
+            # Swap is a button click, not typing: apply right away.
+            self.flush_ratio_input()
+
+    def flush_ratio_input(self):
+        """Apply any pending typed ratio immediately."""
+        self.ratio_debounce.stop()
+        self.on_ratio_input_changed()
 
     def on_ratio_input_changed(self):
         tx = self.toolbar.ratio_x_input.text()
@@ -269,15 +298,34 @@ class Overlay(QWidget):
             self.toolbar.ratio_x_input.blockSignals(False)
             self.toolbar.ratio_y_input.blockSignals(False)
             
-            self.on_ratio_input_changed()
+            self.flush_ratio_input()
 
     def showEvent(self, event):
         super().showEvent(event)
         from PyQt6.QtCore import QTimer
-        QTimer.singleShot(100, self.grabKeyboard)
+        # Take focus without grabKeyboard(): a keyboard grab sends every key to the
+        # overlay, so the ratio text boxes and the Save As dialog could not be typed in.
+        QTimer.singleShot(100, self._take_focus)
+
+    def _take_focus(self):
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+
+    def _pixmap_rect(self, rect):
+        """Convert a rect in widget (logical) coords to full_pixmap pixel coords."""
+        dpr = self.full_pixmap.devicePixelRatio()
+        return QRect(round(rect.x() * dpr), round(rect.y() * dpr),
+                     round(rect.width() * dpr), round(rect.height() * dpr))
 
     def execute_capture(self):
+        if self._finished:
+            return
+        # If Enter is pressed within 200 ms of typing, apply the new ratio before capturing.
+        if self.ratio_debounce.isActive():
+            self.flush_ratio_input()
         if not self.selection.isEmpty() and self.selection.width() > 10 and self.selection.height() > 10:
+            self._finished = True
             tx = self.toolbar.ratio_x_input.text()
             ty = self.toolbar.ratio_y_input.text()
             try:
@@ -289,12 +337,12 @@ class Overlay(QWidget):
                 pass
                 
             intersected = self.selection.intersected(self.rect())
-            cropped = self.full_pixmap.copy(intersected)
+            cropped = self.full_pixmap.copy(self._pixmap_rect(intersected))
+            cropped.setDevicePixelRatio(1.0)  # keep full native resolution
             
+            self.current_config["last_saved_path"] = ""
             if self.save_mode:
-                file_path, _ = QFileDialog.getSaveFileName(self, "Save Screenshot", "", "PNG Image (*.png);;JPEG Image (*.jpg)")
-                if file_path:
-                    cropped.save(file_path)
+                self.save_to_file(cropped)
             else:
                 QApplication.clipboard().setPixmap(cropped)
             
@@ -312,6 +360,53 @@ class Overlay(QWidget):
             if self.on_capture:
                 self.on_capture()
             self.close()
+
+    def save_to_file(self, pixmap):
+        folder = config.get_save_folder(self.current_config)
+        file_name = datetime.now().strftime("Screenshot %Y-%m-%d %H%M%S.png")
+
+        if self.current_config.get("ask_save_location", True):
+            # The overlay stays visible and is the dialog's parent. Windows always shows an
+            # owned window above its owner and lets it take focus. (Hiding the overlay first
+            # let Windows give focus to another program, so the Save As window could open
+            # behind everything.)
+            self.in_save_dialog = True
+            png_filter = "PNG Image (*.png)"
+            try:
+                file_path, chosen_filter = QFileDialog.getSaveFileName(
+                    self, "Save Screenshot", os.path.join(folder, file_name),
+                    f"{png_filter};;JPEG Image (*.jpg *.jpeg)", png_filter)
+            finally:
+                self.in_save_dialog = False
+            if not file_path:
+                return  # cancelled
+            # PNG unless the user explicitly chose JPEG. Any other or missing extension
+            # (e.g. a name like "my.shot") gets .png added, so the save can't fail on it.
+            ext = os.path.splitext(file_path)[1].lower()
+            if ext not in (".png", ".jpg", ".jpeg"):
+                file_path += ".jpg" if "JPEG" in (chosen_filter or "") else ".png"
+        else:
+            try:
+                os.makedirs(folder, exist_ok=True)
+            except OSError:
+                pass
+            file_path = os.path.join(folder, file_name)
+
+        file_path = os.path.normpath(file_path)
+        ext = os.path.splitext(file_path)[1].lower()
+        fmt = "JPG" if ext in (".jpg", ".jpeg") else "PNG"
+        image = pixmap.toImage()
+        if fmt == "JPG":
+            image = image.convertToFormat(image.Format.Format_RGB32)  # JPEG has no transparency
+        if image.save(file_path, fmt, 95 if fmt == "JPG" else -1) and os.path.exists(file_path):
+            # Remember the folder so next time starts there.
+            self.current_config["save_folder"] = os.path.dirname(file_path)
+            self.current_config["last_saved_path"] = file_path
+        else:
+            self.current_config["last_saved_path"] = ""
+            QMessageBox.warning(self, "Save failed",
+                                f"Could not save the screenshot to:\n{file_path}\n\n"
+                                "Check that the folder exists and you can write to it.")
 
     def open_settings(self):
         if self.on_open_settings:
@@ -363,6 +458,15 @@ class Overlay(QWidget):
             self.toolbar.combo_saved.setEnabled(False)
             self.toolbar.btn_swap.setEnabled(False)
         self.toolbar.btn_mode.setText("💾 Save File" if self.save_mode else "📋 Clipboard")
+        if self.save_mode:
+            where = config.get_save_folder(self.current_config)
+            how = ("asks where to save (starts in " if self.current_config.get("ask_save_location", True)
+                   else "saves straight to ")
+            self.toolbar.btn_mode.setToolTip(f"Save File mode: {how}{where}" +
+                                             (")" if how.startswith("asks") else "") +
+                                             "\nChange the folder in Settings. Click to switch to Clipboard.")
+        else:
+            self.toolbar.btn_mode.setToolTip("Clipboard mode: Enter copies the screenshot.\nClick to switch to Save File.")
         self.toolbar.btn_snap.setText("🧲 Snap: ON" if self.snapping_enabled else "🧲 Snap: OFF")
 
     def position_toolbar(self):
@@ -404,12 +508,13 @@ class Overlay(QWidget):
         
         painter.drawPixmap(0, 0, self.full_pixmap)
         
-        dim_color = QColor(0, 0, 0, 150)
-        painter.fillRect(self.rect(), dim_color)
+        if self.current_config.get("show_overlay", True):
+            dim_color = QColor(0, 0, 0, 150)
+            painter.fillRect(self.rect(), dim_color)
         
         intersected = self.selection.intersected(self.rect())
         if not intersected.isEmpty():
-            painter.drawPixmap(intersected.topLeft(), self.full_pixmap, intersected)
+            painter.drawPixmap(intersected.topLeft(), self.full_pixmap, self._pixmap_rect(intersected))
             
             pen = QPen(QColor(0, 150, 255), 4)
             painter.setPen(pen)
@@ -682,12 +787,10 @@ class Overlay(QWidget):
         if event.key() == Qt.Key.Key_Enter or event.key() == Qt.Key.Key_Return:
             self.execute_capture()
         elif event.key() == Qt.Key.Key_Escape:
-            if self.on_cancel:
-                self.on_cancel()
             self.close()
 
     def closeEvent(self, event):
-        self.releaseKeyboard()
+        self._finished = True
         if self.on_cancel:
             self.on_cancel()
         super().closeEvent(event)
