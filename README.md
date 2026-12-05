@@ -1,10 +1,14 @@
+First a shout out to Roel-Schmitz for creating this. I forked his repository and made some practicality tweaks.
+Most of the adjustments that I have made were centered around not knowing what button is print screen for keyboards that don't have it clearly labeled.
+
+
 # Aspect Ratio Screenshot
 
 A lightweight, background-running Windows utility that allows you to take precise, locked aspect ratio screenshots. Perfect for cropping images to exact dimensions (like 16:9 for YouTube, 1:1 for Instagram, etc.) without requiring a heavy photo editor.
 
 ## Features
 
-- **Global Hotkey (PrintScreen)**: Runs silently in the system tray and instantly activates on `PrintScreen`.
+- **Hotkey (PrintScreen)**: Runs silently in the system tray and instantly activates on `PrintScreen`.
 - **Locked Aspect Ratio**: Drag a selection box that is mathematically locked to your desired ratio (e.g. 16:9, 4:3).
 - **Freeform Mode**: Unlock the ratio to capture freeform snips.
 - **Magnetic Snapping**: Automatically snaps your selection box to the edges of your monitors for perfect full-screen or half-screen captures.
@@ -14,9 +18,8 @@ A lightweight, background-running Windows utility that allows you to take precis
 ## Installation
 
 You can download the pre-compiled `.exe` file from the [Releases](#) page.
-1. Download `AspectRatioScreenshot.exe`
-2. Run it! (It will appear as a camera icon in your System Tray in the bottom right of your screen)
-3. Press `PrintScreen` to activate.
+1. Download `Aspect Ratio Screenshot.exe`
+2. Run it! (A pop up window will appear that allows you to directly interact with the software)
 
 ## Development & Compilation
 
@@ -34,6 +37,7 @@ pip install PyQt6 pynput pyinstaller
 - `overlay.py`: The core UI. Handles drawing the dark screen overlay, the crop selection rectangle, mouse drag-and-resize mathematics, and the floating toolbar.
 - `settings.py`: The settings window UI for configuring auto-start, editing saved ratios, and viewing hotkeys.
 - `config.py`: A utility module for safely reading and saving user preferences to `%APPDATA%`.
+- `hotkeys.py`: Handles the keypress to bring the tool the active foreground.
 
 ### Building the Executable
 
